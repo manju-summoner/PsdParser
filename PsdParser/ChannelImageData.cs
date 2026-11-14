@@ -14,13 +14,24 @@
 
         public ChannelImageDataCompression Compression { get; }
         public ChannelId ChannelId { get; }
-        internal ChannelImageData(PsdBinaryReader reader,ChannelId channelId, bool isPSB, int width, int height, int depth)
+        //チャンネルデータ長が0で、画像データを持たないチャンネルか。ReadLineはバッファを書き換えない。
+        readonly bool isEmpty;
+        internal ChannelImageData(PsdBinaryReader reader,ChannelId channelId, bool isPSB, int width, int height, int depth, long channelDataLength)
         {
             this.reader = reader;
             this.width = width;
             this.depth = depth;
-            Compression = (ChannelImageDataCompression)reader.ReadUInt16();
             ChannelId = channelId;
+
+            //ibisPaintで書き出したPSDには、チャンネルデータ長が0で、圧縮方式のフィールドも書かれていないチャンネルがある。
+            //ここで圧縮方式を読むと後続のチャンネルの読み込み位置がずれるので、何も読まない。
+            if (channelDataLength is 0)
+            {
+                isEmpty = true;
+                return;
+            }
+
+            Compression = (ChannelImageDataCompression)reader.ReadUInt16();
 
             long size;
             if (Compression is ChannelImageDataCompression.RawData)
@@ -55,6 +66,9 @@
         }
         public unsafe void ReadLine(byte[] buffer, int y)
         {
+            if (isEmpty)
+                return;
+
             if(Compression is ChannelImageDataCompression.RawData)
             {
                 int rowBytes = width * depth / 8;

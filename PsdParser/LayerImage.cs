@@ -27,7 +27,7 @@
                     channelImageWidth = layer.LayerMaskAndAdjustmentLayerData.Right - layer.LayerMaskAndAdjustmentLayerData.Left;
                     channelImageHeight = layer.LayerMaskAndAdjustmentLayerData.Bottom - layer.LayerMaskAndAdjustmentLayerData.Top;
                 }
-                ChannelImages[c] = new ChannelImageData(reader, layer.ChannelInfos[c].Id, isPSB, channelImageWidth, channelImageHeight, depth);
+                ChannelImages[c] = new ChannelImageData(reader, layer.ChannelInfos[c].Id, isPSB, channelImageWidth, channelImageHeight, depth, layer.ChannelInfos[c].ChannelDataLength);
             }
         }
 
