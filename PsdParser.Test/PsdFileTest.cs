@@ -87,6 +87,39 @@ namespace PsdParser.Test
         }
 
         [Test]
+        public void ZeroLengthChannel_IsSkippedWithoutShiftingFollowingLayers()
+        {
+            const int width = 64, height = 32, layerCount = 4;
+            var withEmpty = Path.Combine(Path.GetTempPath(), $"psdparser_emptych_{Guid.NewGuid():N}.psd");
+            var withoutEmpty = Path.Combine(Path.GetTempPath(), $"psdparser_noemptych_{Guid.NewGuid():N}.psd");
+            try
+            {
+                File.WriteAllBytes(withEmpty, SyntheticPsd.CreateRgb(width, height, layerCount, new HashSet<int> { 1, 2 }));
+                File.WriteAllBytes(withoutEmpty, SyntheticPsd.CreateRgb(width, height, layerCount));
+
+                using var psd = new PsdFile(withEmpty);
+                using var reference = new PsdFile(withoutEmpty);
+                var layers = psd.LayerAndMaskInformationSection.LayerInfo.Items;
+                var referenceLayers = reference.LayerAndMaskInformationSection.LayerInfo.Items;
+
+                Assert.That(layers.Length, Is.EqualTo(layerCount));
+                foreach (var i in new[] { 1, 2 })
+                {
+                    Assert.That(layers[i].Image.Width, Is.EqualTo(0));
+                    Assert.That(layers[i].Image.Height, Is.EqualTo(0));
+                    Assert.That(layers[i].Image.Read(), Is.Empty);
+                }
+                foreach (var i in new[] { 0, 3 })
+                    Assert.That(layers[i].Image.Read(), Is.EqualTo(referenceLayers[i].Image.Read()), $"レイヤー{i}のデコード結果が一致しません");
+            }
+            finally
+            {
+                File.Delete(withEmpty);
+                File.Delete(withoutEmpty);
+            }
+        }
+
+        [Test]
         public void ParseLayerGroups()
         {
             foreach (var file in GetPsdFiles())

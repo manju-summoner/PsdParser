@@ -13,8 +13,10 @@ namespace PsdParser.Test
     {
         /// <summary>
         /// 指定サイズ・レイヤー数のPSD(v1, RGB, 8bit, 全チャンネルRLE圧縮)のバイト列を生成する。
+        /// <paramref name="emptyLayers"/> に含まれるレイヤーは、範囲を0×0にし、チャンネルデータ長を0にして
+        /// 圧縮方式のフィールドも含めてチャンネルデータを一切書かない(ibisPaintで書き出したPSDにこの形のレイヤーがある)。
         /// </summary>
-        public static byte[] CreateRgb(int width, int height, int layerCount)
+        public static byte[] CreateRgb(int width, int height, int layerCount, ISet<int>? emptyLayers = null)
         {
             using var ms = new MemoryStream();
 
@@ -36,7 +38,7 @@ namespace PsdParser.Test
 
             // ---- Layer And Mask Information Section ----
             // レイヤー情報の本体(layerCount + records + channel data)を先に組み立ててから長さを確定する。
-            var layerInfoBody = BuildLayerInfoBody(width, height, layerCount);
+            var layerInfoBody = BuildLayerInfoBody(width, height, layerCount, emptyLayers ?? new HashSet<int>());
             // L_li = layerInfoBody.Length (偶数に揃える)
             var liBody = layerInfoBody;
             if ((liBody.Length & 1) == 1)
@@ -55,7 +57,7 @@ namespace PsdParser.Test
             return ms.ToArray();
         }
 
-        static byte[] BuildLayerInfoBody(int width, int height, int layerCount)
+        static byte[] BuildLayerInfoBody(int width, int height, int layerCount, ISet<int> emptyLayers)
         {
             using var ms = new MemoryStream();
             WriteI16(ms, (short)layerCount); // layer count (正: 透過データ無し扱い)
@@ -69,7 +71,7 @@ namespace PsdParser.Test
             {
                 var perChannel = new byte[channelIds.Length][];
                 for (int ci = 0; ci < channelIds.Length; ci++)
-                    perChannel[ci] = BuildChannelData(width, height, l, channelIds[ci]);
+                    perChannel[ci] = emptyLayers.Contains(l) ? [] : BuildChannelData(width, height, l, channelIds[ci]);
                 channelDataPerLayer.Add(perChannel);
             }
 
@@ -78,10 +80,11 @@ namespace PsdParser.Test
             {
                 var perChannel = channelDataPerLayer[l];
 
-                WriteI32(ms, 0);        // Top
-                WriteI32(ms, 0);        // Left
-                WriteI32(ms, height);   // Bottom
-                WriteI32(ms, width);    // Right
+                var isEmpty = emptyLayers.Contains(l);
+                WriteI32(ms, 0);                    // Top
+                WriteI32(ms, 0);                    // Left
+                WriteI32(ms, isEmpty ? 0 : height); // Bottom
+                WriteI32(ms, isEmpty ? 0 : width);  // Right
 
                 WriteU16(ms, (ushort)channelIds.Length); // Channels
                 for (int ci = 0; ci < channelIds.Length; ci++)
